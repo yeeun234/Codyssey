@@ -1,0 +1,287 @@
+{
+  "name": "K-Beauty Korean SRT to Thai & English SRT",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "K-Beauty Subtitle Localizer (TH & EN)",
+        "formDescription": "Upload a Korean .srt file to generate peer-to-peer Thai (25-28F) and creator-led English .srt files in Google Drive.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Korean SRT File",
+              "fieldName": "srt_file",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".srt",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Video Topic / Notes (Optional)",
+              "fieldName": "video_notes",
+              "fieldType": "text",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111101",
+      "name": "Upload Korean SRT",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "srt_file",
+        "destinationKey": "raw_srt",
+        "options": {
+          "encoding": "utf8"
+        }
+      },
+      "id": "11111111-1111-4111-8111-111111111102",
+      "name": "Extract SRT Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawSrt = ($input.first().json.raw_srt || '').replace(/\\r\\n/g, '\\n').trim();\nconst uploadMeta = $('Upload Korean SRT').first().json || {};\nconst rawFileName = uploadMeta.srt_file?.filename || 'subtitles.srt';\nconst fileNameBase = rawFileName.replace(/\\.srt$/i, '');\nconst videoNotes = uploadMeta.video_notes || '';\n\n// Parse standard .srt blocks: index, timestamp, text\nconst blocks = rawSrt.split(/\\n\\s*\\n/);\nconst allCues = [];\n\nfor (const block of blocks) {\n  const lines = block.trim().split('\\n').map(l => l.trim()).filter(Boolean);\n  if (lines.length >= 3) {\n    const index = parseInt(lines[0], 10);\n    const timestamp = lines[1];\n    const koText = lines.slice(2).join(' ');\n    if (!Number.isNaN(index) && timestamp.includes('-->')) {\n      allCues.push({\n        index,\n        timestamp,\n        ko_text: koText\n      });\n    }\n  }\n}\n\nconst batchSize = 20;\nconst batches = [];\n\nfor (let i = 0; i < allCues.length; i += batchSize) {\n  const slice = allCues.slice(i, i + batchSize);\n  const contextCues = allCues.slice(Math.max(0, i - 2), i);\n\n  const contextBlock = contextCues.length\n    ? '[CONTEXT - DO NOT TRANSLATE]\\n' + contextCues.map(c => `[${c.index}] ${c.ko_text}`).join('\\n') + '\\n\\n'\n    : '';\n\n  const notesBlock = videoNotes ? `[VIDEO NOTES] ${videoNotes}\\n\\n` : '';\n\n  const translateBlock = '[TRANSLATE]\\n' + slice.map(c => `[${c.index}] ${c.ko_text}`).join('\\n');\n\n  batches.push({\n    json: {\n      fileNameBase,\n      batchIndex: Math.floor(i / batchSize) + 1,\n      cueIds: slice.map(c => c.index),\n      promptInput: `${notesBlock}${contextBlock}${translateBlock}`,\n      allCues\n    }\n  });\n}\n\nreturn batches.length ? batches : [{ json: { fileNameBase, batchIndex: 1, cueIds: [], promptInput: '', allCues: [] } }];"
+      },
+      "id": "11111111-1111-4111-8111-111111111103",
+      "name": "Parse SRT & Batch Cues",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111104",
+      "name": "Loop Over Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a K-beauty localization expert adapting subtitles for a 27-year-old Korean female beauty creator targeting 25-28-year-old women in Thailand and ASEAN.\n\nRULES:\n1. [Thai]: Casual, friendly peer-to-peer Thai spoken by 25-28-year-old Thai women (natural particles like นะ, เลย, มาก, แม่, ตัวเอง where fitting). Avoid stiff textbook translation.\n2. [Eng]: Punchy, engaging creator-led English suited for beauty content.\n3. K-beauty terms (e.g., 속광, 물광, 겉바속촉, 톤업): Write phonetic transliteration first, followed by a concise explanation in parentheses:\n   - Thai example: Sok-gwang (โกลว์ฉ่ำจากผิวชั้นใน), Mul-gwang (ผิวฉ่ำน้ำเล่นแสง)\n   - English example: Sok-gwang (lit-from-within glow), Mul-gwang (dewy glass-skin finish)\n4. Cue length can be longer than original speech if needed for natural phrasing.\n5. Use [CONTEXT - DO NOT TRANSLATE] only for continuity; never translate context lines.\n\nSTRICT OUTPUT FORMAT FOR EVERY CUE IN [TRANSLATE]:\n[cue_number]\n[Thai] <localized Thai>\n[Eng] <localized English>"
+            },
+            {
+              "role": "user",
+              "content": "={{ $json.promptInput }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111105",
+      "name": "Localize TH & EN",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const originalCues = $('Parse SRT & Batch Cues').first().json.allCues || [];\nconst fileNameBase = $('Parse SRT & Batch Cues').first().json.fileNameBase || 'subtitles';\n\nconst combinedText = $input.all()\n  .map(item => {\n    const content = item.json.message?.content || item.json.content || item.json.text || '';\n    return typeof content === 'string' ? content : JSON.stringify(content);\n  })\n  .join('\\n');\n\nconst thaiMap = {};\nconst engMap = {};\n\nconst blockRegex = /\\[(\\d+)\\]\\s*\\n\\[Thai\\]\\s*(.+?)\\s*\\n\\[Eng\\]\\s*(.+?)(?=\\n\\[\\d+\\]|\\s*$)/gs;\nlet match;\n\nwhile ((match = blockRegex.exec(combinedText)) !== null) {\n  const id = parseInt(match[1], 10);\n  thaiMap[id] = match[2].trim();\n  engMap[id] = match[3].trim();\n}\n\nconst buildSrt = (langMap) => {\n  return originalCues.map(cue => {\n    const text = langMap[cue.index] || cue.ko_text;\n    return `${cue.index}\\n${cue.timestamp}\\n${text}`;\n  }).join('\\n\\n') + '\\n';\n};\n\nreturn [\n  {\n    json: {\n      fileNameBase,\n      thai_srt: buildSrt(thaiMap),\n      eng_srt: buildSrt(engMap)\n    }\n  }\n];"
+      },
+      "id": "11111111-1111-4111-8111-111111111106",
+      "name": "Split & Rebuild SRTs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 520]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "thai_srt",
+        "binaryPropertyName": "thai_file",
+        "options": {
+          "fileName": "={{ $json.fileNameBase }}_TH.srt",
+          "encoding": "utf8"
+        }
+      },
+      "id": "11111111-1111-4111-8111-111111111107",
+      "name": "Build Thai SRT File",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [1360, 420]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "eng_srt",
+        "binaryPropertyName": "eng_file",
+        "options": {
+          "fileName": "={{ $json.fileNameBase }}_EN.srt",
+          "encoding": "utf8"
+        }
+      },
+      "id": "11111111-1111-4111-8111-111111111108",
+      "name": "Build English SRT File",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [1360, 620]
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "thai_file",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "root",
+          "mode": "list"
+        },
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111109",
+      "name": "Save Thai SRT to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1600, 420]
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "eng_file",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "root",
+          "mode": "list"
+        },
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111110",
+      "name": "Save English SRT to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1600, 620]
+    }
+  ],
+  "connections": {
+    "Upload Korean SRT": {
+      "main": [
+        [
+          {
+            "node": "Extract SRT Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract SRT Text": {
+      "main": [
+        [
+          {
+            "node": "Parse SRT & Batch Cues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse SRT & Batch Cues": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Batches": {
+      "main": [
+        [
+          {
+            "node": "Split & Rebuild SRTs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Localize TH & EN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Localize TH & EN": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split & Rebuild SRTs": {
+      "main": [
+        [
+          {
+            "node": "Build Thai SRT File",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build English SRT File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Thai SRT File": {
+      "main": [
+        [
+          {
+            "node": "Save Thai SRT to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build English SRT File": {
+      "main": [
+        [
+          {
+            "node": "Save English SRT to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

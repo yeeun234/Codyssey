@@ -1,0 +1,5 @@
+cat << 'EOF' > .gitignore
+.env
+*.srt
+.DS_Store
+EOF

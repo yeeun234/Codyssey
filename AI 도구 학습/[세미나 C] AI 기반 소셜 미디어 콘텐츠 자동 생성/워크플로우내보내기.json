@@ -1,0 +1,264 @@
+{
+  "name": "소셜 미디어 콘텐츠 자동 생성",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "소셜 미디어 콘텐츠 생성기",
+        "formDescription": "주제를 입력하면 인스타그램, 블로그, X(트위터)용 콘텐츠와 대표 이미지를 생성해 Notion에 저장합니다.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "주제",
+              "placeholder": "예: 올해 팬톤 컬러",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "톤앤매너",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  { "option": "친근한" },
+                  { "option": "전문적인" }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "참고 정보",
+              "fieldType": "textarea",
+              "placeholder": "글에 꼭 들어가야 할 사실 (예: 색 이름, 특징). 없으면 비워 두세요.",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1111111-0000-4000-8000-000000000001",
+      "name": "입력 폼",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.1,
+      "position": [0, 0],
+      "webhookId": "social-content-form"
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4-mini",
+          "cachedResultName": "GPT-5.4-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "너는 인스타그램 전문 소셜 미디어 마케터다. 반드시 한국어로 작성한다."
+            },
+            {
+              "content": "=주제: {{ $('입력 폼').first().json['주제'] }}\n톤앤매너: {{ $('입력 폼').first().json['톤앤매너'] }}\n참고 정보: {{ $('입력 폼').first().json['참고 정보'] || '없음' }}\n\n위 주제로 인스타그램 게시물을 작성해라.\n규칙:\n1. 첫 줄은 시선을 끄는 한 문장 훅.\n2. 캡션은 줄바꿈을 포함해 최대 5줄. 한 줄에 한 문장만 쓰고, 캡션 안에는 빈 줄을 넣지 않는다.\n3. 이모지는 2~4개 사용.\n4. 마지막 줄은 행동 유도 문장 1개.\n5. 캡션 아래 빈 줄 하나를 두고 해시태그 10개 내외(#으로 시작, 공백으로 구분).\n6. 참고 정보에 있는 사실(이름, 특징, 수치)은 캡션에 그대로 쓴다. 참고 정보에 없는 고유명사·수치·날짜는 지어내지 않는다.\n7. 캡션과 해시태그 외의 설명은 출력하지 않는다."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1111111-0000-4000-8000-000000000002",
+      "name": "인스타그램 생성",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4-mini",
+          "cachedResultName": "GPT-5.4-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "너는 블로그 전문 에디터다. 반드시 한국어로 작성한다."
+            },
+            {
+              "content": "=주제: {{ $('입력 폼').first().json['주제'] }}\n톤앤매너: {{ $('입력 폼').first().json['톤앤매너'] }}\n참고 정보: {{ $('입력 폼').first().json['참고 정보'] || '없음' }}\n\n위 주제로 블로그 글을 작성해라.\n규칙:\n1. 첫 줄은 \"# 제목\" 형식의 제목.\n2. 도입부 2~3문장.\n3. \"## 소제목\" 형식의 소제목 3개 이상, 각 소제목 아래 2~4문장.\n4. 마지막 \"## 마무리\" 소제목에 요약과 행동 제안.\n5. 전체 본문은 공백 제외 500자 이상.\n6. 참고 정보에 있는 사실은 본문에 한 번 이상 구체적으로 쓴다. 참고 정보에 없는 고유명사·수치·날짜는 지어내지 않는다.\n7. 확실하지 않은 내용을 \"~라면 …, ~라면 …\"처럼 여러 경우로 나열해 넘어가지 않는다. 모르는 내용은 쓰지 않는다.\n8. 마크다운 형식만 출력하고 다른 설명은 쓰지 않는다."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1111111-0000-4000-8000-000000000003",
+      "name": "블로그 생성",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [520, 0]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4-mini",
+          "cachedResultName": "GPT-5.4-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "너는 X(트위터) 전문 카피라이터다. 반드시 한국어로 작성한다."
+            },
+            {
+              "content": "=주제: {{ $('입력 폼').first().json['주제'] }}\n톤앤매너: {{ $('입력 폼').first().json['톤앤매너'] }}\n참고 정보: {{ $('입력 폼').first().json['참고 정보'] || '없음' }}\n\n위 주제로 X(트위터) 게시글 1개를 작성해라.\n규칙:\n1. 해시태그 포함 전체 280자 이내(한글 포함 글자 수 기준).\n2. 첫 문장에 가장 중요한 사실을 쓴다. 참고 정보가 있으면 그 사실을 첫 문장에 넣는다.\n3. 핵심 메시지 1~2개만 간결하게 전달.\n4. 문장 끝에 해시태그 1~2개.\n5. 참고 정보에 없는 고유명사·수치·날짜는 지어내지 않는다.\n6. 게시글 본문만 출력하고 다른 설명은 쓰지 않는다."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1111111-0000-4000-8000-000000000004",
+      "name": "X 생성",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [780, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://copa.codyssey.kr/api/v1/images",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gemini-2.5-flash-image', size: '1024x1024', response_format: 'b64_json', prompt: 'A clean, modern, eye-catching social media hero image representing the topic: ' + $('입력 폼').first().json['주제'] + '. Vibrant but harmonious colors, flat illustration style, soft gradient background, no text, no letters, no logos.' }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "a1111111-0000-4000-8000-000000000005",
+      "name": "이미지 생성",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1040, 0],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.imgbb.com/1/upload",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "key", "value": "YOUR_IMGBB_API_KEY" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            { "name": "image", "value": "={{ $json.result.images[0].b64_json }}" },
+            { "name": "name", "value": "대표이미지" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1111111-0000-4000-8000-000000000008",
+      "name": "이미지 업로드",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 0],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// 텍스트 3종과 이미지 URL을 플랫폼별 아이템 3개로 나눈다.\n// 아이템 1개 = Notion 데이터베이스의 행(페이지) 1개\nconst topic = $('입력 폼').first().json['주제'];\nconst tone = $('입력 폼').first().json['톤앤매너'];\nconst imageUrl = $('이미지 업로드').first().json.data.url;\nconst get = (name) => $(name).first().json.message.content.trim();\n\nconst platforms = [\n  { platform: '인스타그램', text: get('인스타그램 생성') },\n  { platform: '블로그', text: get('블로그 생성') },\n  { platform: 'X(트위터)', text: get('X 생성') },\n];\n\n// Notion 문단 블록은 2000자 제한이 있어 1900자에서 자른다\nreturn platforms.map((p) => ({\n  json: {\n    title: topic + ' - ' + p.platform,\n    platform: p.platform,\n    topic,\n    tone,\n    imageUrl,\n    text: p.text.slice(0, 1900),\n  },\n}));"
+      },
+      "id": "a1111111-0000-4000-8000-000000000006",
+      "name": "플랫폼별 정리",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 0]
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_NOTION_DATABASE_ID"
+        },
+        "title": "={{ $json.title }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "플랫폼|select",
+              "selectValue": "={{ $json.platform }}"
+            },
+            {
+              "key": "주제|rich_text",
+              "textContent": "={{ $json.topic }}"
+            },
+            {
+              "key": "톤앤매너|select",
+              "selectValue": "={{ $json.tone }}"
+            }
+          ]
+        },
+        "blockUi": {
+          "blockValues": [
+            {
+              "type": "image",
+              "url": "={{ $json.imageUrl }}"
+            },
+            {
+              "type": "paragraph",
+              "textContent": "={{ $json.text }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1111111-0000-4000-8000-000000000007",
+      "name": "Notion 저장",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [1820, 0]
+    }
+  ],
+  "connections": {
+    "입력 폼": {
+      "main": [[{ "node": "인스타그램 생성", "type": "main", "index": 0 }]]
+    },
+    "인스타그램 생성": {
+      "main": [[{ "node": "블로그 생성", "type": "main", "index": 0 }]]
+    },
+    "블로그 생성": {
+      "main": [[{ "node": "X 생성", "type": "main", "index": 0 }]]
+    },
+    "X 생성": {
+      "main": [[{ "node": "이미지 생성", "type": "main", "index": 0 }]]
+    },
+    "이미지 생성": {
+      "main": [[{ "node": "이미지 업로드", "type": "main", "index": 0 }]]
+    },
+    "이미지 업로드": {
+      "main": [[{ "node": "플랫폼별 정리", "type": "main", "index": 0 }]]
+    },
+    "플랫폼별 정리": {
+      "main": [[{ "node": "Notion 저장", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

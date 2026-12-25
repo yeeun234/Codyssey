@@ -1,0 +1,132 @@
+{
+  "name": "Subtitle Webhook API: Korean -> KO/EN/ZH SRT",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "subtitle",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "subtitle-ko-en-zh"
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: \"Parse & Build Request\" (Run Once for All Items)\n// Input: Webhook item. Output: { cues, requestBody }\n\nconst MODEL = 'gpt-5.4-mini';\nconst MAX_CUES = 500;\n\nconst item = $input.first().json;\nconst body = item.body !== undefined ? item.body : item;\nconst isObj = body !== null && typeof body === 'object';\n\nconst source = item.body !== undefined ? 'webhook' : 'form';\nconst raw = isObj ? (body.text || body.subtitle || body['Korean subtitles'] || '') : String(body || '');\nconst zhTraditional = isObj && String(body.zh || body['Chinese type'] || '').toLowerCase().startsWith('trad');\nconst zhVariant = zhTraditional ? 'Traditional Chinese (繁體中文)' : 'Simplified Chinese (简体中文)';\nconst offsetMs = Math.round((isObj ? Number(body.startOffset) || 0 : 0) * 1000);\n\nconst TC = /(\\d{1,2}):(\\d{2}):(\\d{2})[,.](\\d{1,3})\\s*-->\\s*(\\d{1,2}):(\\d{2}):(\\d{2})[,.](\\d{1,3})/;\nconst toMs = (h, m, s, f) => ((+h * 60 + +m) * 60 + +s) * 1000 + +String(f).padEnd(3, '0');\nconst pad = (n, w) => String(n).padStart(w, '0');\nconst fmt = (ms) => {\n  const h = Math.floor(ms / 3600000);\n  const m = Math.floor(ms / 60000) % 60;\n  const s = Math.floor(ms / 1000) % 60;\n  return `${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)},${pad(ms % 1000, 3)}`;\n};\n\nconst text = raw.replace(/\\r\\n?/g, '\\n').replace(/^\\uFEFF/, '').trim();\nif (!text) throw new Error('Empty subtitle text. Send Korean subtitles in the request body.');\n\n// Blank lines present -> blocks split by blank lines (a block may hold 2 lines).\n// No blank lines -> each line is one cue.\nconst blocks = /\\n\\s*\\n/.test(text)\n  ? text.split(/\\n\\s*\\n+/).map((b) => b.split('\\n').map((l) => l.trim()).filter(Boolean))\n  : text.split('\\n').map((l) => [l.trim()]).filter((b) => b[0]);\n\nconst cues = [];\nlet cursor = offsetMs;\nfor (const lines of blocks) {\n  const tcAt = lines.findIndex((l) => TC.test(l));\n  let start;\n  let end;\n  let textLines = lines;\n  if (tcAt >= 0) {\n    const m = lines[tcAt].match(TC);\n    start = toMs(m[1], m[2], m[3], m[4]);\n    end = toMs(m[5], m[6], m[7], m[8]);\n    textLines = lines.slice(tcAt + 1);\n  }\n  if (!textLines.length) continue;\n  const ko = textLines.join('\\n');\n  if (start === undefined) {\n    const dur = Math.min(7000, Math.max(1500, ko.replace(/\\s/g, '').length * 150 + 800));\n    start = cursor;\n    end = start + dur;\n  }\n  cursor = end + (tcAt >= 0 ? 0 : 100);\n  cues.push({ id: cues.length + 1, start: fmt(start), end: fmt(end), ko });\n}\n\nif (!cues.length) throw new Error('No subtitle lines found.');\nif (cues.length > MAX_CUES) throw new Error(`Too many cues (${cues.length}). Limit is ${MAX_CUES}; split the file.`);\n\nconst system = `You are a Korean subtitle editor and translator. You are a friendly Korean woman in her 20s.\nFor each Korean subtitle cue, do three things: correct the Korean, then translate into English and ${zhVariant}.\n\nKorean correction (\"ko\"):\n- Fix spelling, spacing (띄어쓰기), typos, particles, verb endings, and grammar errors.\n- Keep the speaker's meaning, tone, politeness level, word choice, and line breaks. Fix only what is wrong. Do not rewrite for style. If a cue is already correct, return it unchanged.\n- Keep names, numbers, brand names, and English words as written.\n\nTranslation (\"en\", \"zh\"):\n1. Tone: warm, friendly, casual spoken language of a woman in her 20s. Natural for native speakers, not stiff or textbook-like. Keep the speaker's original politeness level and mood.\n2. Translate from the corrected Korean. Do not add, drop, or invent information. Keep names, numbers, brand names, and product names as written.\n3. Return exactly one result per cue id. Never merge or split cues. Use the whole script as context to resolve omitted subjects, but each result must fit its own cue.\n4. Keep subtitles short enough to read: English at most 2 lines of about 42 characters; Chinese at most 2 lines of about 16 characters. Use \"\\\\n\" for a line break inside a cue. Never output an empty line.\n5. If a cue is unclear, translate the literal meaning. Do not guess new content.\n6. Output only raw JSON, with no markdown code fence and no other text, in this shape: {\"cues\":[{\"id\":1,\"ko\":\"...\",\"en\":\"...\",\"zh\":\"...\"}]}`;\n\nconst user = `Translate these ${cues.length} cues.\\n` + JSON.stringify(cues.map((c) => ({ id: c.id, ko: c.ko })));\n\nreturn [{\n  json: {\n    source,\n    cues,\n    requestBody: {\n      model: MODEL,\n          messages: [\n        { role: 'system', content: system },\n        { role: 'user', content: user },\n      ],\n    },\n  },\n}];\n"
+      },
+      "name": "Parse & Build Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://copa.codyssey.kr/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.requestBody) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "name": "Translate (OpenAI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: \"Validate & Build SRT\" (Run Once for All Items)\n// Korean SRT uses the LLM's grammar/spelling-corrected text; falls back to the original if empty.\n\nconst { cues, source } = $('Parse & Build Request').first().json;\nconst content = $input.first().json.choices?.[0]?.message?.content;\n\n// The Codyssey proxy has no JSON mode, so strip code fences / extra text around the JSON.\nconst rawText = String(content || '').replace(/^\\s*```(?:json)?\\s*/i, '').replace(/\\s*```\\s*$/, '');\nconst first = rawText.search(/[\\[{]/);\nconst last = Math.max(rawText.lastIndexOf('}'), rawText.lastIndexOf(']'));\nlet data;\ntry {\n  data = JSON.parse(first >= 0 && last > first ? rawText.slice(first, last + 1) : rawText);\n} catch (e) {\n  throw new Error('LLM did not return JSON: ' + String(content).slice(0, 200));\n}\nconst list = Array.isArray(data) ? data : data.cues;\nif (!Array.isArray(list)) throw new Error('LLM JSON has no \"cues\" array.');\n\nconst byId = new Map(list.map((x) => [Number(x.id), x]));\nconst clean = (s) => String(s || '').replace(/\\r/g, '').split('\\n').map((l) => l.trim()).filter(Boolean).join('\\n');\n\nconst missing = [];\nconst rows = cues.map((c) => {\n  const t = byId.get(c.id);\n  const ko = clean(t && t.ko) || c.ko;\n  const en = clean(t && t.en);\n  const zh = clean(t && t.zh);\n  if (!en || !zh) missing.push(c.id);\n  return { ...c, ko, en, zh };\n});\nif (missing.length) {\n  throw new Error(`Translation missing for cue id(s): ${missing.join(', ')}. Run again.`);\n}\n\n// Lines the AI changed in Korean. The \"교정 있음?\" IF node branches on correctedCount.\nconst changes = rows\n  .filter((r) => r.ko !== cues[r.id - 1].ko)\n  .map((r) => `${r.id}. ${cues[r.id - 1].ko.replace(/\\n/g, ' / ')}  →  ${r.ko.replace(/\\n/g, ' / ')}`);\n\nconst toSrt = (key) => rows.map((r) => `${r.id}\\n${r.start} --> ${r.end}\\n${r[key]}\\n`).join('\\n');\n\nreturn [{\n  json: {\n    source,\n    cueCount: rows.length,\n    correctedCount: changes.length,\n    changesText: changes.join('\\n'),\n    ko: toSrt('ko'),\n    en: toSrt('en'),\n    zh: toSrt('zh'),\n  },\n}];\n"
+      },
+      "name": "Validate & Build SRT",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { cueCount: $json.cueCount, correctedCount: $json.correctedCount, changes: $json.changesText, ko: $json.ko, en: $json.en, zh: $json.zh } }}",
+        "options": {}
+      },
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse & Build Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Build Request": {
+      "main": [
+        [
+          {
+            "node": "Translate (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Validate & Build SRT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Build SRT": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

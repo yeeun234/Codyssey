@@ -21,4 +21,4 @@
 - `이전-kbeauty/`: 이 미션의 이전 주제(K-뷰티 태국어/영어) 초안 보관본. 제출 대상 아님
 
 ## 실행 코드 위치
-바로 가져와 쓸 수 있는 n8n 워크플로우는 `workflow/`에 있다. Code 노드 원본(`src/*.js`), Docker 설정, 테스트 스크립트(`compare-test.sh`)가 있는 작업 폴더 `subtitle-n8n-tool/`은 내 컴퓨터에만 두었고 이 폴더에는 올리지 않았다.
+바로 가져와 쓸 수 있는 n8n 워크플로우는 `workflow/`에 있다. Code 노드 원본(`src/*.js`), Docker 설정, 테스트 스크립트는 [`../AI Agent에게 일 제대로 시키는 법 배우기/subtitle-n8n-tool/`](<../AI Agent에게 일 제대로 시키는 법 배우기/subtitle-n8n-tool/>)에 있다. 다른 컴퓨터에서 다시 실행하는 방법은 그 폴더의 [복원가이드.md](<../AI Agent에게 일 제대로 시키는 법 배우기/subtitle-n8n-tool/복원가이드.md>)에 적었다.

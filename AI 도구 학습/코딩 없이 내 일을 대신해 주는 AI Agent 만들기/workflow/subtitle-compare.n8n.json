@@ -1,0 +1,185 @@
+{
+  "name": "Compare (no-code): Korean -> KO/EN/ZH SRT",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "compare",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "subtitle-compare"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://copa.codyssey.kr/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-5.4-mini', messages: [{ role: 'system', content: \"You are a Korean subtitle editor and translator. You are a friendly Korean woman in her 20s.\\nThe user message is a Korean subtitle script. Each line is one subtitle cue.\\n\\nDo these steps:\\n1. Correct the Korean of each cue: fix spelling, spacing (띄어쓰기), typos, particles and grammar only. Keep the meaning, tone, word choice and politeness level. If a cue is already correct, keep it exactly as it is.\\n2. Count how many cues you changed in step 1.\\n3. Translate each corrected cue into natural, casual English and Simplified Chinese, in the warm, friendly tone of a woman in her 20s. Do not add or drop information.\\n4. Build three SRT texts (Korean, English, Chinese). Cue n starts at (n-1)*3 seconds and ends at n*3 seconds. Use the SRT time format HH:MM:SS,mmm, for example 00:00:03,000.\\n\\nOutput only raw JSON with no markdown code fence and no other text, in exactly this shape:\\n{\\\"corrected_count\\\": 0, \\\"changes\\\": \\\"one line per changed cue: number. original → corrected (empty string if none)\\\", \\\"ko_srt\\\": \\\"...\\\", \\\"en_srt\\\": \\\"...\\\", \\\"zh_srt\\\": \\\"...\\\"}\" }, { role: 'user', content: $json.body.text } ] }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "name": "AI 교정·번역",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ai",
+              "name": "ai",
+              "type": "object",
+              "value": "={{ JSON.parse($json.choices[0].message.content.trim().replace(/^```(json)?/, '').replace(/```$/, '')) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "AI 결과 꺼내기",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "gt0",
+              "leftValue": "={{ $json.ai.corrected_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "name": "교정 있음?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: '교정 있음', corrected_count: $json.ai.corrected_count, changes: $json.ai.changes, ko_srt: $json.ai.ko_srt, en_srt: $json.ai.en_srt, zh_srt: $json.ai.zh_srt } }}",
+        "options": {}
+      },
+      "name": "응답 - 교정 있음",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: '교정 없음', corrected_count: $json.ai.corrected_count, changes: $json.ai.changes, ko_srt: $json.ai.ko_srt, en_srt: $json.ai.en_srt, zh_srt: $json.ai.zh_srt } }}",
+        "options": {}
+      },
+      "name": "응답 - 교정 없음",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "AI 교정·번역",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 교정·번역": {
+      "main": [
+        [
+          {
+            "node": "AI 결과 꺼내기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 결과 꺼내기": {
+      "main": [
+        [
+          {
+            "node": "교정 있음?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "교정 있음?": {
+      "main": [
+        [
+          {
+            "node": "응답 - 교정 있음",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "응답 - 교정 없음",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
